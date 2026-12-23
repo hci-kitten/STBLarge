@@ -91,12 +91,16 @@ python3 stbl/vk/test_real_layer_parity.py --model /path/to/DeepSeek-V4.1-Flash-1
 
 ## Measured results
 
-Measured on Apple M4 Max (`125 GiB` unified RAM, Arch Linux ARM `7.3.0-1-57-ARCH aarch64`, page size `16384`, Mesa `26.3.0-devel git-ed8956b9e0` Borealis Vulkan `1.4.363`) with the official `DeepSeek-V4.1-Flash-1214` checkpoint (`510.31 GB`):
+Measured on Apple M4 Max (`125 GiB` unified RAM, Arch Linux ARM `7.3.0-1-57-ARCH aarch64`, page size `16384`, Mesa `26.3.0-devel git-ed8956b9e0` Borealis Vulkan `1.4.363`, derived from Honeykrisp) with the official `DeepSeek-V4.1-Flash-1214` checkpoint (`510.31 GB`):
 
 - `vk_kernel_test`: 21/21 checks pass (441.4 GiB/s measured GPU streaming bandwidth on 1 GiB buffer).
 - `test_ds_engine_synth.py`: all 6 CLI modes + mid-spec EOS rollback pass bit-identically (and exercises `stbl/libstbl-vulkan.so` C API, `dladdr` shader lookup, cache warm, and `STBLSES2` session save/load round-trip).
 - `test_real_layer_parity.py --layers 3`: `maxAbs=0.000e+00`, `h_cos=0.99983–0.99999` against independent float64 NumPy reference across 3 real layers.
-- Full 40-layer `DeepSeek-V4.1-Flash-1214` (`c-hashtable` prompt, `1024`-token cap, `--spec --no-lookahead`, greedy):
-  - **Decode:** `9.70 tok/s` (`994` decode steps in `102.43 s`), `90.63%` expert cache hit rate, `273.3 MiB/tok` SSD demand (`265.26 GiB` total), DSpark `95.2%` acceptance (`5.37 tok/round`), `12.89 ms` total Engram time.
-  - **Prefill:** `3.72 tok/s` (`37` prompt tokens in `9.94 s`).
-  - **Determinism:** `995/995` output tokens bit-identical across runs.
+- Check 1 greedy comparison against official `model.py` + `ref/kernel.py` (`STBL_BACKEND=vulkan`, `STBL_DSPARK=0`, `32` tokens, exact `prompt_ids`):
+  - `bfcl-parallel_0` (`357` prompt tokens): `32/32` tokens match (`worst max|dlogit| 6.8394`, `worst KL 1.01e-03`).
+  - `bfcl-simple_python_0` (`365` prompt tokens): `32/32` tokens match (`worst max|dlogit| 4.9471`, `worst KL 1.34e-03`).
+- Check 2 `scripts/bench_suite.py run` (`STBL_BACKEND=vulkan`, `STBL_DSPARK=1`, `--tokens 512`, `--ctx 768`, greedy, cold expert cache per run, lookahead prefetch off, 2 runs each):
+  - **`c-hashtable`** (`37` prompt tokens, `512` generated tokens): decode **`6.856`** / **`6.842 tok/s`** (`74.5 s` / `74.7 s`, `4.867` / `4.913 tok/pass`, `33.29` / `33.27 misses/tok`), prefill `3.89` / `4.04 tok/s` (`9.5 s` / `9.1 s`).
+  - **`en-story`** (`29` prompt tokens, `512` generated tokens): decode **`4.836`** / **`4.924 tok/s`** (`105.7 s` / `103.8 s`, `1.787` / `1.793 tok/pass`, `34.49` / `34.45 misses/tok`), prefill `3.51` / `3.69 tok/s` (`8.3 s` / `7.9 s`).
+  - **Determinism:** `c-hashtable.ids.json` and `en-story.ids.json` are bit-for-bit identical across both runs.
+- `stblarge run` and `stblarge serve` (`--backend vulkan`, `--ctx 768`, `64` generated tokens, greedy, fresh cold cache): verified end-to-end on real weights (`3.61 tok/s` via `stblarge run`, `3.54 tok/s` via `stblarge serve` `/v1/chat/completions`, identical 64-token output).
